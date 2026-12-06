@@ -136,20 +136,66 @@ export function earclip(P) {
   return out;
 }
 
-/** STL binario: estrusione del poligono (mm, y verso l'alto) per t mm. */
-export function extrudeSTL(poly, t, name = 'scan3d') {
+/** Calibrazione con righello/metro: 2 punti a distanza nota (foto perpendicolare alla superficie). */
+export function calibrateRuler(a, b, L) {
+  const d = dist(a, b); if (d < 1e-6) return null;
+  // solo scala: gli assi restano quelli della foto, qualunque sia l'orientamento del righello
+  const s = L / d;
+  const H = [s, 0, -s * a[0], 0, s, -s * a[1], 0, 0, 1];
+  return { H, Hi: inv3(H), shape: 'line', order: [a, b] };
+}
+
+/** Calibrazione con una moneta: 3 punti sul bordo, diametro noto (foto perpendicolare). */
+export function calibrateCoin(p1, p2, p3, D) {
+  const c = circle3(p1, p2, p3); if (!c || c.r < 1) return null;
+  const s = D / (2 * c.r);
+  const H = [s, 0, -s * c.c[0], 0, s, -s * c.c[1], 0, 0, 1];
+  return { H, Hi: inv3(H), shape: 'circle', order: [p1, p2, p3], c: c.c, r: c.r };
+}
+
+/** Offset di un poligono semplice (d > 0 verso l'esterno), spigoli a punta con limite. */
+export function offsetPoly(poly, d) {
+  let P = poly.slice(); const ccw = signedArea(P) > 0; if (!ccw) P.reverse();
+  const n = P.length, out = [];
+  const nrm = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; };
+  for (let i = 0; i < n; i++) {
+    const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n];
+    const n1 = nrm(a, b), n2 = nrm(b, c);
+    const k = Math.max(1 + n1[0] * n2[0] + n1[1] * n2[1], 0.3);
+    out.push([b[0] + d * (n1[0] + n2[0]) / k, b[1] + d * (n1[1] + n2[1]) / k]);
+  }
+  return ccw ? out : out.reverse();
+}
+
+/** Facce (triangoli) del prisma ottenuto estrudendo il poligono fra z0 e z1. */
+export function extrudeFacets(poly, z0, z1) {
   let P = poly.slice();
   if (signedArea(P) < 0) P.reverse();
   const n = P.length, F = [];
   for (const [a, b, c] of earclip(P)) {
-    F.push([[...P[a], t], [...P[b], t], [...P[c], t]]);
-    F.push([[...P[a], 0], [...P[c], 0], [...P[b], 0]]);
+    F.push([[...P[a], z1], [...P[b], z1], [...P[c], z1]]);
+    F.push([[...P[a], z0], [...P[c], z0], [...P[b], z0]]);
   }
   for (let i = 0; i < n; i++) {
     const a = P[i], b = P[(i + 1) % n];
-    F.push([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], t]]);
-    F.push([[a[0], a[1], 0], [b[0], b[1], t], [a[0], a[1], t]]);
+    F.push([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1]]);
+    F.push([[a[0], a[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]]);
   }
+  return F;
+}
+
+/** STL binario: estrusione del poligono (mm, y verso l'alto) per t mm. */
+export function extrudeSTL(poly, t, name = 'scan3d') {
+  return facetsToSTL(extrudeFacets(poly, 0, t), name);
+}
+
+/** Copertura per un foro: bordo esterno (contorno + bordo) e tappo che entra nel foro (contorno - gioco). */
+export function plugSTL(hole, { gioco = 0.3, bordo = 3, spessore = 2, profondita = 8 }, name = 'copertura') {
+  const flange = offsetPoly(hole, bordo), plug = offsetPoly(hole, -gioco);
+  return facetsToSTL([...extrudeFacets(flange, 0, spessore), ...extrudeFacets(plug, spessore - 0.05, spessore + profondita)], name);
+}
+
+export function facetsToSTL(F, name = 'scan3d') {
   const buf = new ArrayBuffer(84 + 50 * F.length), dv = new DataView(buf);
   const head = new TextEncoder().encode(('STL ' + name).slice(0, 79));
   new Uint8Array(buf, 0, 80).set(head);

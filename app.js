@@ -7,8 +7,36 @@ const REFS = {
   a4: { name: 'foglio A4', w: 210, h: 297 },
   letter: { name: 'foglio Lettera', w: 215.9, h: 279.4 },
   card: { name: 'carta di credito', w: 85.6, h: 53.98 },
+  plate: { name: 'targa italiana', w: 520, h: 110 },
   custom: { name: 'riferimento', w: 100, h: 100 },
+  ruler: { name: 'righello/metro', n: 2 },
+  coin1: { name: 'moneta da 1 €', n: 3, d: 23.25 },
+  coin2: { name: 'moneta da 2 €', n: 3, d: 25.75 },
+  coin50: { name: 'moneta da 50 cent', n: 3, d: 24.25 },
 };
+const refNeed = () => REFS[S.ref.kind].n || 4;
+/** Descrizione del riferimento per le esportazioni. */
+function refDesc() {
+  const r = REFS[S.ref.kind], d = refDims();
+  if (S.ref.kind === 'ruler') return `${r.name}, ${nr(d.L)} mm tra due tacche (foto perpendicolare)`;
+  if (r.d) return `${r.name} Ø ${nr(r.d)} mm (foto perpendicolare)`;
+  return `${d.name} ${nr(d.w)}×${nr(d.h)} mm`;
+}
+/** Calibrazione in base al tipo di riferimento. */
+function calibNow() {
+  const P = S.ref.pts, r = REFS[S.ref.kind], d = refDims();
+  if (P.length !== refNeed()) return null;
+  if (S.ref.kind === 'ruler') return G.calibrateRuler(P[0], P[1], d.L);
+  if (r.d) return G.calibrateCoin(P[0], P[1], P[2], r.d);
+  const c = G.calibrate(P, d.w, d.h);
+  return c && { ...c, shape: 'quad' };
+}
+function refHint() {
+  const n = S.ref.pts.length, k = refNeed(), name = refDims().name;
+  if (S.ref.kind === 'ruler') return `Tocca 2 tacche del ${name} a ${nr(refDims().L)} mm (${n}/2)`;
+  if (k === 3) return `Tocca 3 punti sul bordo della ${name} (${n}/3)`;
+  return `Tocca i 4 angoli: ${name} (${n}/4)`;
+}
 const NEED = { dist: 2, circle: 3, angle: 3 };
 const PREFIX = { dist: 'D', circle: 'Ø', angle: 'A', contour: 'C' };
 const COLORS = { dist: '#22d3ee', circle: '#fbbf24', angle: '#c084fc', contour: '#4ade80' };
@@ -35,21 +63,20 @@ $('#phBack').onclick = () => {
 function refDims() {
   const r = REFS[S.ref.kind];
   if (S.ref.kind === 'custom') return { name: r.name, w: +$('#refW').value || 100, h: +$('#refH').value || 100 };
+  if (S.ref.kind === 'ruler') return { name: r.name, L: +String($('#rulerL').value).replace(',', '.') || 100 };
   return r;
 }
 $('#refKind').onchange = e => {
   S.ref.kind = e.target.value;
   $('#customBox').hidden = S.ref.kind !== 'custom';
+  $('#rulerBox').hidden = S.ref.kind !== 'ruler';
+  if (S.ref.pts.length > refNeed()) S.ref.pts.length = refNeed();
   recalibrate();
 };
-$('#refW').onchange = $('#refH').onchange = recalibrate;
+$('#refW').onchange = $('#refH').onchange = $('#rulerL').onchange = recalibrate;
 
 function recalibrate() {
-  S.cal = null;
-  if (S.ref.pts.length === 4) {
-    const d = refDims();
-    S.cal = G.calibrate(S.ref.pts, d.w, d.h);
-  }
+  S.cal = calibNow();
   renderList(); draw(); hint();
 }
 
@@ -61,7 +88,7 @@ async function loadFile(f) {
     S.img = bmp; S.ref.pts = []; S.cal = null; S.pending = []; S.measures = []; S.sel = null; S.seq = {};
     $('#empty').hidden = true;
     setTool('ref'); resize(); fit(); draw(); renderList();
-    toast(`Tocca i 4 angoli del ${refDims().name}`, 3500);
+    toast(refHint(), 3500);
   } catch (e) { toast('Impossibile aprire la foto: ' + e.message); }
 }
 $('#fileCam').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
@@ -101,7 +128,7 @@ function setTool(t) {
   hint(); draw();
 }
 document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
-  if (b.dataset.tool !== 'ref' && !S.cal) { toast('Prima segna i 4 angoli del riferimento'); return; }
+  if (b.dataset.tool !== 'ref' && !S.cal) { toast('Prima segna il riferimento'); return; }
   setTool(b.dataset.tool);
 });
 
@@ -110,7 +137,7 @@ function hint() {
   if (S.img) {
     const n = S.pending.length;
     h = {
-      ref: S.ref.pts.length < 4 ? `Tocca i 4 angoli del ${refDims().name} (${S.ref.pts.length}/4)` : 'Calibrato ✓ trascina gli angoli per correggerli',
+      ref: S.ref.pts.length < refNeed() ? refHint() : 'Calibrato ✓ trascina i punti del riferimento per correggerli',
       dist: `Distanza: tocca 2 punti (${n}/2)`,
       circle: `Foro/cerchio: 3 punti sul bordo (${n}/3)`,
       angle: `Angolo: lato, vertice, lato (${n}/3)`,
@@ -123,16 +150,16 @@ function hint() {
 
 function addPoint(p) {
   if (S.tool === 'ref') {
-    if (S.ref.pts.length >= 4) { toast('Trascina un angolo per correggerlo, oppure ↶ per rifarlo'); return; }
+    if (S.ref.pts.length >= refNeed()) { toast('Trascina un punto per correggerlo, oppure ↶ per rifarlo'); return; }
     S.ref.pts.push(p);
-    if (S.ref.pts.length === 4) {
+    if (S.ref.pts.length === refNeed()) {
       recalibrate();
       if (S.cal) { toast('Calibrato ✓ Ora scegli uno strumento'); setTool('contour'); }
-      else toast('Angoli non validi, riprova');
+      else toast('Riferimento non valido, riprova');
     }
     hint(); return;
   }
-  if (!S.cal) { toast('Prima segna i 4 angoli del riferimento'); return; }
+  if (!S.cal) { toast('Prima segna il riferimento'); return; }
   if (S.tool === 'contour') {
     if (S.pending.length >= 3 && G.dist(toScr(p), toScr(S.pending[0])) < 16) { finishContour(); return; }
     S.pending.push(p); hint(); return;
@@ -223,10 +250,12 @@ function scene(c, v, labels) {
 
   // riferimento
   const R = S.cal ? S.cal.order : S.ref.pts;
-  if (R.length) {
-    poly(c, R.map(T), R.length === 4, '#f472b6', 1.5);
-    R.forEach(p => dot(c, T(p), '#f472b6', 6));
-  }
+  if (S.cal?.shape === 'circle') {
+    const ring = [];
+    for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; ring.push(T([S.cal.c[0] + S.cal.r * Math.cos(a), S.cal.c[1] + S.cal.r * Math.sin(a)])); }
+    poly(c, ring, true, '#f472b6', 1.5);
+  } else if (R.length > 1) poly(c, R.map(T), R.length === 4, '#f472b6', 1.5);
+  R.forEach(p => dot(c, T(p), '#f472b6', 6));
   if (!S.cal) { S.pending.forEach(p => dot(c, T(p), '#fff')); return; }
 
   for (const m of S.measures) {
@@ -323,7 +352,7 @@ cv.addEventListener('pointermove', e => {
     if (drag.kind === 'maybe' && G.dist(drag.q, drag.q0) > 8) drag.kind = 'move';
     if (drag.kind === 'move') {
       drag.hit.arr[drag.hit.i] = toImg(drag.q);
-      if (drag.hit.owner === 'ref' && S.ref.pts.length === 4) { const d = refDims(); S.cal = G.calibrate(S.ref.pts, d.w, d.h); }
+      if (drag.hit.owner === 'ref') S.cal = calibNow();
     }
     draw();
   }
@@ -406,10 +435,11 @@ function needGeom() {
 
 $('#exJson').onclick = () => {
   const g = needGeom(); if (!g) return;
-  const d = refDims();
   const out = {
     app: 'Scan3D Misure', unita: 'mm', creato: new Date().toISOString(),
-    riferimento: { tipo: d.name, larghezza: d.w, altezza: d.h },
+    riferimento: refDesc(),
+    contorno_e_un_foro: isHole(),
+    copertura: isHole() ? plugOpts() : undefined,
     origine: 'angolo in basso a sinistra del primo contorno, Y verso l\'alto',
     spessore: thick(),
     misure: g.items.map(({ m, v, P }) => {
@@ -451,11 +481,33 @@ $('#exStl').onclick = () => {
   saveFile(`scan3d-${c.m.name}-${stamp()}.stl`, 'model/stl', buf, share());
 };
 
+/* ---------- copertura per un foro (pezzo in negativo) ---------- */
+const isHole = () => $('#isHole').checked;
+const num = id => Math.max(0, +String($(id).value).replace(',', '.') || 0);
+const plugOpts = () => ({ gioco: num('#pGap'), bordo: num('#pRim'), spessore: Math.max(0.4, num('#pThk')), profondita: num('#pDepth') });
+$('#isHole').onchange = () => { $('#holeBox').hidden = !isHole(); };
+
+$('#exPlug').onclick = () => {
+  const g = needGeom(); if (!g) return;
+  const c = g.items.find(i => i.m.type === 'contour');
+  if (!c) { toast('Traccia prima il bordo del foro con lo strumento Contorno'); return; }
+  const o = plugOpts();
+  const buf = G.plugSTL(c.P.map(g.T), o, 'copertura ' + c.m.name);
+  saveFile(`copertura-${c.m.name}-${stamp()}.stl`, 'model/stl', buf, share());
+  toast(`Copertura: bordo ${nr(o.bordo)} mm, tappo ${nr(o.profondita)} mm con gioco ${nr(o.gioco)} mm`);
+};
+
 $('#exClaude').onclick = () => {
   const g = needGeom(); if (!g) return;
-  const d = refDims(), L = [];
+  const L = [];
   L.push('Progetta con cad_build questo pezzo da stampare. Misure prese con Scan3D da foto calibrata (tolleranza circa ±0.5 mm).');
-  L.push(`Riferimento usato: ${d.name} ${nr(d.w)}×${nr(d.h)} mm. Unità mm, origine in basso a sinistra, Y verso l'alto.`);
+  L.push(`Riferimento usato: ${refDesc()}. Unità mm, origine in basso a sinistra, Y verso l'alto.`);
+  if (isHole()) {
+    const o = plugOpts();
+    L.push("ATTENZIONE: il contorno è l'APERTURA di un foro (pezzo in negativo): il pezzo manca e va progettata una copertura/tappo che la chiuda.");
+    L.push(`Copertura: tappo che entra nel foro con gioco ${nr(o.gioco)} mm per lato, profondità ${nr(o.profondita)} mm; bordo esterno che sborda di ${nr(o.bordo)} mm, spessore ${nr(o.spessore)} mm.`);
+    L.push("Se servono, aggiungi linguette a scatto sul tappo (ti dirò io dove sono gli agganci) e svuota l'interno per risparmiare materiale.");
+  }
   for (const { m, v, P } of g.items) {
     if (m.type === 'contour') L.push(`- Contorno "${m.name}" (poligono chiuso, ingombro ${nr(v.w, 1)}×${nr(v.h, 1)} mm): ${P.map(p => `(${g.T(p).join(', ')})`).join(', ')}`);
     if (m.type === 'circle') L.push(`- Foro "${m.name}": diametro ${nr(v.d)} mm, centro (${g.T(v.c).join(', ')})`);

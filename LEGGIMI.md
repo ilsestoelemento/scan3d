@@ -28,6 +28,20 @@ Sviluppo in locale (facoltativo): `python serve.py` serve la cartella in HTTPS s
 
 Limiti: si misura sul piano del foglio. Per pezzi spessi misura il bordo che tocca il foglio; lo spessore prendilo col calibro o con una seconda foto di profilo.
 
+## Riferimenti diversi dal foglio A4
+
+- **Rettangoli** (4 angoli, correggono la prospettiva): A4, Lettera, carta di credito, **targa italiana 520×110**, rettangolo personalizzato.
+- **Solo scala** (foto perpendicolare alla superficie): **righello/metro** (tocchi 2 tacche e scrivi la distanza), **monete** da 1 €, 2 €, 50 cent (3 punti sul bordo).
+- Il riferimento deve stare **sulla stessa superficie** della zona da misurare: pochi cm più avanti o più indietro falsano la scala di alcuni %.
+- Senza alcun riferimento la scala non si può ricavare dalle foto (un oggetto grande e lontano appare uguale a uno piccolo e vicino); l'unica alternativa è il Metro AR, che usa i sensori di movimento, ma è preciso solo a ±3–10 mm.
+
+## Pezzo in negativo (foro da coprire)
+
+1. **Metodo migliore su superfici curve**: copri il foro con un foglio A4 fissato con nastro, ricalca il bordo strofinando la matita, poi fotografa il foglio steso sul tavolo: il foglio stesso è il riferimento.
+2. Traccia il bordo dell'apertura con **Contorno**.
+3. Misure → spunta **"Il contorno è un foro"**: imposti gioco, bordo esterno, spessore e profondità del tappo, poi **STL copertura** (bordo + tappo) oppure **Testo per Claude** per una copertura con linguette a scatto e superficie curva.
+4. Con il calibro misura lo spessore della plastica sul bordo del foro e la posizione degli agganci: servono per le linguette.
+
 ## Profondità stereo: come funziona
 
 Come due occhi. Due foto dello stesso pezzo da posizioni distanti 10–20 cm, con i 4 angoli del foglio visibili in entrambe.

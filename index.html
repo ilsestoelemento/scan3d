@@ -62,13 +62,25 @@
       <div class="refsel">
         <span>Riferimento:</span>
         <select id="refKind">
-          <option value="a4">Foglio A4 (210×297)</option>
-          <option value="letter">Lettera (215,9×279,4)</option>
-          <option value="card">Carta di credito (85,60×53,98)</option>
-          <option value="custom">Personalizzato…</option>
+          <optgroup label="Rettangolo (4 angoli, corregge la prospettiva)">
+            <option value="a4">Foglio A4 (210×297)</option>
+            <option value="letter">Lettera (215,9×279,4)</option>
+            <option value="card">Carta di credito (85,60×53,98)</option>
+            <option value="plate">Targa italiana (520×110)</option>
+            <option value="custom">Rettangolo personalizzato…</option>
+          </optgroup>
+          <optgroup label="Solo scala (foto perpendicolare)">
+            <option value="ruler">Righello / metro (2 tacche)</option>
+            <option value="coin1">Moneta 1 € (Ø 23,25)</option>
+            <option value="coin2">Moneta 2 € (Ø 25,75)</option>
+            <option value="coin50">Moneta 50 cent (Ø 24,25)</option>
+          </optgroup>
         </select>
         <span id="customBox" hidden><input id="refW" type="number" step="0.1" value="100" inputmode="decimal">×<input id="refH" type="number" step="0.1" value="100" inputmode="decimal"> mm</span>
+        <span id="rulerBox" hidden>distanza tra le tacche <input id="rulerL" type="number" step="1" value="100" inputmode="decimal"> mm</span>
       </div>
+      <p class="note">Il riferimento deve stare <b>sulla stessa superficie</b> della zona da misurare (es. carta di credito o metro appoggiati accanto al foro). Un oggetto più avanti o più indietro di qualche cm falsa la scala.<br>
+      <b>Per un foro su una superficie curva</b> (paraurti, carrozzeria): copri il foro con un foglio A4 fissato con nastro, ricalca il bordo strofinando la matita, poi fotografa il foglio steso sul tavolo: il foglio stesso fa da riferimento.</p>
     </div>
     <button id="closeContour" class="float" hidden>✓ Chiudi contorno</button>
   </div>
@@ -87,6 +99,14 @@
     <ul id="mlist"></ul>
     <div class="exp">
       <label>Spessore pezzo <input id="thick" type="number" step="0.1" value="3" inputmode="decimal"> mm</label>
+      <label class="chk"><input type="checkbox" id="isHole"> Il contorno è un <b>foro</b>: progetta una copertura (pezzo in negativo)</label>
+      <div id="holeBox" class="holebox" hidden>
+        <label>Gioco per lato <input id="pGap" type="number" step="0.05" value="0.3" inputmode="decimal"> mm</label>
+        <label>Bordo esterno <input id="pRim" type="number" step="0.5" value="3" inputmode="decimal"> mm</label>
+        <label>Spessore bordo <input id="pThk" type="number" step="0.1" value="2" inputmode="decimal"> mm</label>
+        <label>Profondità tappo <input id="pDepth" type="number" step="0.5" value="8" inputmode="decimal"> mm</label>
+        <button class="btn pri" id="exPlug">STL copertura</button>
+      </div>
       <label class="chk"><input type="checkbox" id="useShare"> Invia con “Condividi” (Quick Share, email…)</label>
       <div class="grid">
         <button class="btn pri" id="exClaude">🤖 Testo per Claude</button>
@@ -135,6 +155,7 @@
           <option value="a4">Foglio A4 (210×297)</option>
           <option value="letter">Lettera (215,9×279,4)</option>
           <option value="card">Carta di credito (85,60×53,98)</option>
+          <option value="plate">Targa italiana (520×110)</option>
           <option value="custom">Personalizzato…</option>
         </select>
         <span id="sCustom" hidden><input id="sRefW" type="number" step="0.1" value="100" inputmode="decimal">×<input id="sRefH" type="number" step="0.1" value="100" inputmode="decimal"> mm</span>

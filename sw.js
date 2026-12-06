@@ -1,5 +1,5 @@
 // Cache offline: file dell'app (cache-first) + three.js dalla CDN quando usato.
-const C = 'scan3d-v2';
+const C = 'scan3d-v3';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'ar.js', 'geom.js', 'util.js', 'viewer.js', 'stereo.js', 'stereo-geom.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

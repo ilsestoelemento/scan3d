@@ -4,7 +4,7 @@ import * as G from './geom.js';
 import * as SG from './stereo-geom.js';
 import { Viewer, dot, tag, line } from './viewer.js';
 
-const REFS = { a4: ['foglio A4', 210, 297], letter: ['foglio Lettera', 215.9, 279.4], card: ['carta di credito', 85.6, 53.98] };
+const REFS = { a4: ['foglio A4', 210, 297], letter: ['foglio Lettera', 215.9, 279.4], card: ['carta di credito', 85.6, 53.98], plate: ['targa italiana', 520, 110] };
 const DEFAULT_F35 = 24; // obiettivo principale tipico, se mancano gli EXIF
 
 const T = {
