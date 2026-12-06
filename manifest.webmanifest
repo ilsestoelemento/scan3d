@@ -1,0 +1,15 @@
+{
+  "name": "Scan3D Misure",
+  "short_name": "Scan3D",
+  "description": "Misure di pezzi da foto calibrata e AR, per la stampa 3D",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "lang": "it",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

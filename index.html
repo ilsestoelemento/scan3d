@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Scan3D Misure</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="screen active">
+  <header class="hero">
+    <div class="logo">◈</div>
+    <h1>Scan3D Misure</h1>
+    <p>Prendi le misure di un pezzo con lo smartphone e preparale per la stampa 3D.</p>
+  </header>
+  <div class="cards">
+    <button class="card" data-go="photo">
+      <span class="ci">📐</span>
+      <span><b>Misura da foto</b><small>La più precisa (±0,3–0,5 mm). Metti il pezzo su un foglio A4 o accanto a una carta di credito e fotografalo dall'alto. Contorni, fori, distanze, angoli → STL / SVG / testo per Claude.</small></span>
+    </button>
+    <button class="card" data-go="stereo">
+      <span class="ci">👓</span>
+      <span><b>Profondità stereo (2 foto)</b><small>Visione binoculare: due foto da posizioni diverse con il foglio visibile in entrambe. Ricava altezze, spessori e distanze 3D (±0,3–1 mm), con ricerca automatica del punto corrispondente.</small></span>
+    </button>
+    <button class="card" data-go="ar">
+      <span class="ci">📏</span>
+      <span><b>Metro in realtà aumentata</b><small>Misure rapide nello spazio 3D con ARCore (±3–10 mm). Utile per oggetti grandi, altezze e distanze tra superfici.</small></span>
+    </button>
+    <button class="card" data-go="guide">
+      <span class="ci">🧊</span>
+      <span><b>Scansione 3D completa</b><small>Come ottenere un modello 3D intero con la fotogrammetria e portarlo a misura in Bambu Studio.</small></span>
+    </button>
+  </div>
+  <p class="foot">Funziona offline dopo il primo avvio · Installa: menu ⋮ → <i>Aggiungi a schermata Home</i></p>
+</section>
+
+<!-- FOTO -->
+<section id="photo" class="screen">
+  <div class="topbar">
+    <button class="ib" id="phBack" aria-label="Indietro">‹</button>
+    <div class="tt"><b id="phTitle">Misura da foto</b><small id="hint">Scatta o scegli una foto</small></div>
+    <button class="ib" id="phFit" aria-label="Adatta">⤢</button>
+  </div>
+  <div class="stage">
+    <canvas id="cv"></canvas>
+    <div id="empty" class="empty">
+      <ol>
+        <li>Appoggia il pezzo <b>su un foglio A4</b> (o vicino a una carta di credito), sullo stesso piano.</li>
+        <li>Fotografa <b>dall'alto, parallelo al tavolo</b>, da 40–60 cm usando lo <b>zoom 3×</b>: meno prospettiva = più precisione.</li>
+        <li>Luce diffusa, niente ombre nette; sfondo che contrasti col pezzo.</li>
+      </ol>
+      <div class="row">
+        <label class="btn pri">📷 Scatta<input type="file" accept="image/*" capture="environment" id="fileCam" hidden></label>
+        <label class="btn">🖼 Galleria<input type="file" accept="image/*" id="fileGal" hidden></label>
+      </div>
+      <div class="refsel">
+        <span>Riferimento:</span>
+        <select id="refKind">
+          <option value="a4">Foglio A4 (210×297)</option>
+          <option value="letter">Lettera (215,9×279,4)</option>
+          <option value="card">Carta di credito (85,60×53,98)</option>
+          <option value="custom">Personalizzato…</option>
+        </select>
+        <span id="customBox" hidden><input id="refW" type="number" step="0.1" value="100" inputmode="decimal">×<input id="refH" type="number" step="0.1" value="100" inputmode="decimal"> mm</span>
+      </div>
+    </div>
+    <button id="closeContour" class="float" hidden>✓ Chiudi contorno</button>
+  </div>
+  <nav class="tools">
+    <button data-tool="ref">▢<small>Riferim.</small></button>
+    <button data-tool="dist">↔<small>Distanza</small></button>
+    <button data-tool="circle">◯<small>Foro</small></button>
+    <button data-tool="contour">⬠<small>Contorno</small></button>
+    <button data-tool="angle">∠<small>Angolo</small></button>
+    <span class="sep"></span>
+    <button id="undo">↶<small>Annulla</small></button>
+    <button id="openSheet">≡<small>Misure</small></button>
+  </nav>
+  <div id="sheet" class="sheet">
+    <div class="sheethead"><b>Misure</b><button class="ib" id="closeSheet">✕</button></div>
+    <ul id="mlist"></ul>
+    <div class="exp">
+      <label>Spessore pezzo <input id="thick" type="number" step="0.1" value="3" inputmode="decimal"> mm</label>
+      <label class="chk"><input type="checkbox" id="useShare"> Invia con “Condividi” (Quick Share, email…)</label>
+      <div class="grid">
+        <button class="btn pri" id="exClaude">🤖 Testo per Claude</button>
+        <button class="btn" id="exJson">JSON</button>
+        <button class="btn" id="exSvg">SVG (contorno+fori)</button>
+        <button class="btn" id="exStl">STL estruso</button>
+        <button class="btn" id="exPng">Foto annotata</button>
+        <button class="btn" id="newPhoto">📷 Nuova foto</button>
+      </div>
+      <p class="note">STL: estrude il primo contorno chiuso (senza fori). Per fori, smussi e incastri usa il testo per Claude → <code>cad_build</code>, oppure importa l'SVG in Bambu Studio.</p>
+    </div>
+  </div>
+</section>
+
+<!-- STEREO -->
+<section id="stereo" class="screen">
+  <div class="topbar">
+    <button class="ib" data-go="home" aria-label="Indietro">‹</button>
+    <div class="tt"><b>Profondità stereo</b><small id="shint">Carica le due foto</small></div>
+    <button class="ib" id="sFit" aria-label="Adatta">⤢</button>
+  </div>
+  <div class="stage split">
+    <div class="half"><canvas id="cvA"></canvas><span class="badge">Foto 1</span></div>
+    <div class="half"><canvas id="cvB"></canvas><span class="badge">Foto 2</span></div>
+    <div id="pendBar" class="pendbar" hidden>
+      <span id="pendTxt"></span>
+      <button id="pendNo" class="btn">✕</button>
+      <button id="pendOk" class="btn pri">✓ Salva</button>
+    </div>
+    <div id="sempty" class="empty">
+      <p><b>Come funziona:</b> come i nostri due occhi. Dalle due foto l'app ricava dove stava il telefono a ogni scatto (grazie al foglio) e incrocia i due raggi visivi per trovare l'altezza di ogni punto.</p>
+      <ol>
+        <li>Pezzo sul <b>foglio A4</b>; i 4 angoli del foglio devono vedersi in <b>entrambe</b> le foto.</li>
+        <li><b>Foto 1</b> da 35–50 cm, inclinata di poco. <b>Foto 2</b>: sposta il telefono di lato di <b>10–20 cm</b> e riprendi lo stesso pezzo.</li>
+        <li>Usa lo stesso obiettivo (1× o 3×) e foto nitide; superfici con un po' di texture aiutano la ricerca automatica.</li>
+      </ol>
+      <div class="slots">
+        <div class="slot" id="slot0"><b>Foto 1</b><small>non caricata</small>
+          <div class="row"><label class="btn pri">📷<input type="file" accept="image/*" capture="environment" id="sCam0" hidden></label><label class="btn">🖼<input type="file" accept="image/*" id="sGal0" hidden></label></div></div>
+        <div class="slot" id="slot1"><b>Foto 2</b><small>non caricata</small>
+          <div class="row"><label class="btn pri">📷<input type="file" accept="image/*" capture="environment" id="sCam1" hidden></label><label class="btn">🖼<input type="file" accept="image/*" id="sGal1" hidden></label></div></div>
+      </div>
+      <div class="refsel">
+        <span>Riferimento:</span>
+        <select id="sRefKind">
+          <option value="a4">Foglio A4 (210×297)</option>
+          <option value="letter">Lettera (215,9×279,4)</option>
+          <option value="card">Carta di credito (85,60×53,98)</option>
+          <option value="custom">Personalizzato…</option>
+        </select>
+        <span id="sCustom" hidden><input id="sRefW" type="number" step="0.1" value="100" inputmode="decimal">×<input id="sRefH" type="number" step="0.1" value="100" inputmode="decimal"> mm</span>
+      </div>
+      <p class="note">Obiettivi diversi nelle due foto funzionano (la focale si legge dagli EXIF), ma serve comunque spostare il telefono: la distanza tra le fotocamere del telefono (1–2 cm) è troppo piccola per misure al millimetro.</p>
+    </div>
+  </div>
+  <nav class="tools">
+    <button data-stool="ref">▢<small>Riferim.</small></button>
+    <button data-stool="point">⊕<small>Punto 3D</small></button>
+    <button data-stool="dist">⤡<small>Dist. 3D</small></button>
+    <span class="sep"></span>
+    <button id="sUndo">↶<small>Annulla</small></button>
+    <button id="sOpen">≡<small>Misure</small></button>
+  </nav>
+  <div id="ssheet" class="sheet">
+    <div class="sheethead"><b>Punti 3D</b><button class="ib" id="sClose">✕</button></div>
+    <ul id="slist" class="list"></ul>
+    <div class="exp">
+      <label class="chk"><input type="checkbox" id="sShare"> Invia con “Condividi”</label>
+      <div class="grid">
+        <button class="btn pri" id="sClaude">🤖 Testo per Claude</button>
+        <button class="btn" id="sJson">JSON</button>
+        <button class="btn" id="sNew">📷 Nuove foto</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- AR -->
+<section id="ar" class="screen">
+  <div class="topbar">
+    <button class="ib" data-go="home" aria-label="Indietro">‹</button>
+    <div class="tt"><b>Metro AR</b><small>ARCore · WebXR</small></div>
+    <span></span>
+  </div>
+  <div class="pad">
+    <p id="arStatus" class="status">Verifico il supporto AR…</p>
+    <ol class="tips">
+      <li>Muovi lentamente il telefono finché compare il mirino sulla superficie.</li>
+      <li>Tocca lo schermo (o <b>＋</b>) per fissare un punto; il secondo punto chiude la misura.</li>
+      <li>Modalità <b>Catena</b>: ogni punto continua dalla misura precedente (perimetri).</li>
+      <li>Avvicinati (20–40 cm) e superfici con texture: la precisione migliora molto.</li>
+    </ol>
+    <button id="arStart" class="btn pri big" disabled>▶ Avvia AR</button>
+    <h3>Misure salvate</h3>
+    <ul id="arList" class="list"></ul>
+    <div class="row">
+      <button class="btn" id="arCopy">🤖 Copia per Claude</button>
+      <button class="btn" id="arClear">Svuota</button>
+    </div>
+  </div>
+  <div id="arOverlay" hidden>
+    <div id="arLive">Cerca una superficie…</div>
+    <div class="arbar">
+      <button id="arUndo">↶</button>
+      <button id="arChain">Catena: no</button>
+      <button id="arAdd" class="add">＋</button>
+      <button id="arExit">Fine</button>
+    </div>
+  </div>
+</section>
+
+<!-- GUIDA -->
+<section id="guide" class="screen">
+  <div class="topbar">
+    <button class="ib" data-go="home" aria-label="Indietro">‹</button>
+    <div class="tt"><b>Scansione 3D completa</b><small>Fotogrammetria</small></div>
+    <span></span>
+  </div>
+  <div class="pad prose">
+    <p>Il Galaxy S26 Ultra non ha un sensore LiDAR/ToF: un modello 3D completo si ottiene con la <b>fotogrammetria</b> (decine di foto attorno all'oggetto, ricostruite in una mesh). Il risultato ha la forma giusta ma <b>non la scala</b> e precisione tipica di 0,5–1 mm: va bene per forme organiche, meno per incastri.</p>
+    <h3>Procedura</h3>
+    <ol>
+      <li>Usa un'app di fotogrammetria per Android (es. <b>RealityScan</b>, <b>KIRI Engine</b>, <b>Polycam</b>).</li>
+      <li>Metti l'oggetto su un tavolo con texture (giornale, tappetino da taglio) e <b>accanto un riferimento di misura nota</b> (la carta di credito, o un cubo di calibrazione 20 mm stampato).</li>
+      <li>Superfici lucide o nere: opacizzale con spray per scanner o borotalco.</li>
+      <li>3 giri attorno all'oggetto (basso, medio, alto), 60–120 foto, luce uniforme.</li>
+      <li>Esporta in <b>OBJ o STL</b>.</li>
+      <li>Qui nell'app, con <b>Misura da foto</b>, misura una quota precisa del pezzo (es. la lunghezza totale).</li>
+      <li>In Bambu Studio importa la mesh e scalala finché quella quota coincide (Scala → mm, proporzionale).</li>
+    </ol>
+    <h3>Per pezzi tecnici</h3>
+    <p>Per staffe, coperchi, distanziali e ricambi è quasi sempre meglio <b>ridisegnare</b> il pezzo dalle misure: usa <b>Misura da foto</b> per contorno e fori, un calibro per gli spessori, poi tocca <b>🤖 Testo per Claude</b> e incolla il testo a Claude sul PC: lo progetta con <code>cad_build</code>, fa lo slicing e lo manda alla tua Bambu.</p>
+  </div>
+</section>
+
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
